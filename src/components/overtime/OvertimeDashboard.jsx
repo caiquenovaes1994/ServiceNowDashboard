@@ -14,6 +14,22 @@ const MESES = [
 
 const ANOS = [2024, 2025, 2026, 2027, 2028];
 
+const LOWERCASE_NAME_WORDS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+
+const formatCollaboratorName = (name) => {
+  if (!name) return '';
+  return name
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word, index) =>
+      index > 0 && LOWERCASE_NAME_WORDS.has(word)
+        ? word
+        : word.charAt(0).toUpperCase() + word.slice(1)
+    )
+    .join(' ');
+};
+
 const OvertimeDashboard = ({
   chamados = [],
   kpis = {},
@@ -180,7 +196,7 @@ const OvertimeDashboard = ({
         </div>
 
         <div className="ot-actions-group">
-          <button type="button" className="btn-wine" onClick={handleOpenNew}>
+          <button type="button" className="btn-primary" onClick={handleOpenNew}>
             <Plus size={16} />
             <span>Novo Registro</span>
           </button>
@@ -233,7 +249,9 @@ const OvertimeDashboard = ({
             <span className="ot-kpi-label">Horas (50% / 100%)</span>
           </div>
           <div className="ot-kpi-value">
-            {kpis.totalHoras50 || '00:00'} / {kpis.totalHoras100 || '00:00'}
+            <span style={{ color: '#38bdf8' }}>{kpis.totalHoras50 || '00:00'}</span>
+            {' / '}
+            <span style={{ color: '#ff5252' }}>{kpis.totalHoras100 || '00:00'}</span>
           </div>
         </div>
 
@@ -285,12 +303,12 @@ const OvertimeDashboard = ({
       <div className="ot-table-card">
         <div className="ot-table-header">
           <div className="ot-table-title">
-            <FileText size={18} style={{ color: '#ff6b6b' }} />
+            <FileText size={18} style={{ color: 'var(--primary)' }} />
             <span>Espelho de Apontamentos ({chamados.length})</span>
           </div>
 
           <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Titular: <strong style={{ color: 'var(--text-white)' }}>{collaboratorName}</strong>
+            Titular: <strong style={{ color: 'var(--text-white)' }}>{formatCollaboratorName(collaboratorName)}</strong>
           </span>
         </div>
 
@@ -306,7 +324,7 @@ const OvertimeDashboard = ({
                     title="Selecionar todos"
                   >
                     {chamados.length > 0 && selectedIds.length === chamados.length ? (
-                      <CheckSquare size={17} style={{ color: '#ff6b6b' }} />
+                      <CheckSquare size={17} style={{ color: 'var(--primary)' }} />
                     ) : (
                       <Square size={17} />
                     )}
@@ -336,7 +354,7 @@ const OvertimeDashboard = ({
                   <td colSpan="11" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
                     Nenhum apontamento registrado para o período de {selectedMonth}/{selectedYear}.
                     <div style={{ marginTop: '0.75rem' }}>
-                      <button type="button" className="btn-wine" onClick={handleOpenNew}>
+                      <button type="button" className="btn-primary" onClick={handleOpenNew}>
                         <Plus size={15} />
                         <span>Inserir Primeiro Registro</span>
                       </button>
@@ -352,7 +370,7 @@ const OvertimeDashboard = ({
                     <tr
                       key={item.id}
                       className={item.isFeriadoOuDomingo ? 'ot-row-holiday' : ''}
-                      style={{ background: isChecked ? 'rgba(128, 0, 0, 0.15)' : undefined }}
+                      style={{ background: isChecked ? 'var(--primary-glow-subtle)' : undefined }}
                     >
                       <td style={{ textAlign: 'center' }}>
                         <button
@@ -361,7 +379,7 @@ const OvertimeDashboard = ({
                           onClick={() => handleToggleSelect(item.id)}
                         >
                           {isChecked ? (
-                            <CheckSquare size={17} style={{ color: '#ff6b6b' }} />
+                            <CheckSquare size={17} style={{ color: 'var(--primary)' }} />
                           ) : (
                             <Square size={17} />
                           )}
@@ -384,7 +402,7 @@ const OvertimeDashboard = ({
                               style={{
                                 fontSize: '0.68em',
                                 fontWeight: 700,
-                                color: '#f87171',
+                                color: 'var(--primary)',
                                 marginLeft: '2px',
                                 verticalAlign: 'super',
                                 lineHeight: 1
