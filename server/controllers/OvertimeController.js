@@ -10,6 +10,79 @@ function formatCurrency(val) {
 }
 
 export class OvertimeController {
+  static async lookupIncident(req, res) {
+    try {
+      const numero = String(req.query.numero || '').trim();
+      if (!numero) {
+        return res.json({ found: false });
+      }
+
+      const row = await dbGet(
+        `SELECT i.id, i.is_major, h.nome AS hotel_nome, h.rid AS hotel_rid,
+                (SELECT COUNT(*) FROM chamados_filhos cf WHERE cf.id_incidente = i.id) AS total_chamados
+         FROM incidentes i
+         LEFT JOIN hoteis h ON i.id_hotel = h.id
+         WHERE UPPER(TRIM(i.incidente)) = UPPER(?)
+            OR UPPER(TRIM(i.caso)) = UPPER(?)
+            OR UPPER(TRIM(i.ticket)) = UPPER(?)
+         ORDER BY i.id DESC
+         LIMIT 1`,
+        [numero, numero, numero]
+      );
+
+      if (row) {
+        const isMajor = Boolean(row.is_major);
+        const totalChamados = Number(row.total_chamados || 0);
+        let hotelDisplay = '';
+
+        if (isMajor) {
+          const countLabel = `${totalChamados} ${totalChamados === 1 ? 'caso vinculado' : 'casos'}`;
+          hotelDisplay = row.hotel_nome && row.hotel_nome !== 'Não definido'
+            ? `${row.hotel_nome} - ${countLabel}`
+            : countLabel;
+        } else if (row.hotel_rid) {
+          hotelDisplay = `${row.hotel_rid} - ${row.hotel_nome || ''}`.trim();
+        } else if (row.hotel_nome && row.hotel_nome !== 'Não definido') {
+          hotelDisplay = row.hotel_nome;
+        }
+
+        return res.json({
+          found: Boolean(hotelDisplay),
+          isMajor,
+          totalChamados,
+          hotelDisplay
+        });
+      }
+
+      const childRow = await dbGet(
+        `SELECT cf.hotel_texto, h.nome AS hotel_nome, h.rid AS hotel_rid
+         FROM chamados_filhos cf
+         LEFT JOIN hoteis h ON cf.id_hotel = h.id
+         WHERE UPPER(TRIM(cf.ticket)) = UPPER(?)
+         ORDER BY cf.id DESC
+         LIMIT 1`,
+        [numero]
+      );
+
+      if (childRow) {
+        const hotelDisplay = childRow.hotel_rid
+          ? `${childRow.hotel_rid} - ${childRow.hotel_nome || ''}`.trim()
+          : (childRow.hotel_nome || childRow.hotel_texto || '').trim();
+
+        return res.json({
+          found: Boolean(hotelDisplay),
+          isMajor: false,
+          totalChamados: 0,
+          hotelDisplay
+        });
+      }
+
+      return res.json({ found: false });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+
   static async getChamados(req, res) {
     try {
       const { mes = 'JANEIRO', ano = String(new Date().getFullYear()) } = req.query;
@@ -250,7 +323,7 @@ export class OvertimeController {
       const faixa = OvertimeTimeUtils.obterFaixaPeriodo(mes, ano);
 
       const rows = await dbAll(
-        `SELECT id, data, inicio, intervalo, volta, termino, observacoes, motivo
+        `SELECT id, data, caso, pms, hotel, inicio, intervalo, volta, termino, observacoes, motivo
          FROM chamados
          WHERE data >= ? AND data <= ?
          ORDER BY data ASC, inicio ASC`,
@@ -262,24 +335,49 @@ export class OvertimeController {
 
       const registrosProcessados = rows.map((r) => {
         const duracaoMin = OvertimeTimeUtils.calcularDuracaoTotal(r.inicio, r.intervalo, r.volta, r.termino);
+        const diaSemana = OvertimeHolidayService.getDiaSemana(r.data);
+        const is100 = diaSemana === 'DOMINGO' || diaSemana === 'FERIADO';
+        const isOvernight = OvertimeTimeUtils.isHorarioOvernight(r.inicio, r.termino);
         return {
           data: r.data,
+          diaSemana,
+          isFeriadoOuDomingo: is100,
+          isOvernight,
+          caso: r.caso ? String(r.caso).trim() : '',
+          pms: r.pms ? String(r.pms).trim() : '',
+          hotel: r.hotel ? String(r.hotel).trim() : '',
+          hotelCompleto: r.pms && r.hotel ? `${r.pms} - ${r.hotel}` : r.hotel || r.pms || '—',
           inicio: r.inicio || '',
           intervalo: r.intervalo || '',
           volta: r.volta || '',
           termino: r.termino || '',
           duracao_minutos: duracaoMin,
+          duracaoFormatada: OvertimeTimeUtils.formatarMinutos(duracaoMin),
           motivo: r.motivo || '',
-          // Estritamente e exclusivamente o que o usuário preencheu no campo Observações
           observacoes: (r.observacoes && typeof r.observacoes === 'string') ? r.observacoes.trim() : ''
         };
       });
+
+      const totais = OvertimeTimeUtils.calcularTotaisPeriodo(
+        rows,
+        (dt) => OvertimeHolidayService.isHoliday(dt),
+        0,
+        200.0
+      );
+      const mediaMin = rows.length > 0 ? Math.round(totais.totalGeralMin / rows.length) : 0;
+      const kpis = {
+        totalHoras50: OvertimeTimeUtils.formatarMinutos(totais.total50Min),
+        totalHoras100: OvertimeTimeUtils.formatarMinutos(totais.total100Min),
+        totalChamados: rows.length,
+        mediaChamado: OvertimeTimeUtils.formatarMinutos(mediaMin)
+      };
 
       const { pdfBuffer } = await OvertimePdfService.generateOvertimePdf({
         registros: registrosProcessados,
         plantonista,
         mes: faixa.mesExtenso,
-        ano: faixa.ano
+        ano: faixa.ano,
+        kpis
       });
 
       const fileName = `Folha_Horas_Extras_${faixa.mesExtenso}_${faixa.ano}.pdf`;

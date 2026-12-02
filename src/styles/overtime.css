@@ -41,7 +41,7 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-xl);
   padding: 2.25rem 2rem;
-  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 0 30px var(--wine-glow);
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 0 30px var(--primary-glow);
   backdrop-filter: var(--backdrop-blur);
   text-align: center;
   position: relative;
@@ -55,21 +55,21 @@
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #800000, #ff4d4d, #800000);
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #0284c7);
 }
 
 .ot-lock-icon {
   width: 64px;
   height: 64px;
   margin: 0 auto 1.25rem auto;
-  background: var(--wine-subtle);
-  border: 1px solid var(--wine-border);
+  background: var(--primary-glow-subtle);
+  border: 1px solid var(--card-border-focus);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ff6b6b;
-  box-shadow: 0 0 20px var(--wine-glow);
+  color: var(--primary);
+  box-shadow: 0 0 20px var(--primary-glow);
 }
 
 .ot-lock-title {
@@ -522,10 +522,11 @@ input::-ms-clear {
 .ot-combobox-rid {
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  padding: 0.15rem 0.45rem;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
-  color: #ff8585;
+  padding: 0.15rem 0.42rem;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 4px;
+  color: var(--primary);
   font-weight: 700;
 }
 

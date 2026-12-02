@@ -211,7 +211,9 @@ export function agruparParaPdf(registros = [], mes = 'JANEIRO', ano = '2026') {
 
     const iniMin = timeToMinutes(iniStr);
     const fimMin = timeToMinutes(fimStr);
-    const obsVal = (c.observacoes && typeof c.observacoes === 'string') ? c.observacoes.trim() : '';
+    const casoVal = (c.caso && typeof c.caso === 'string') ? c.caso.trim() : '';
+    const obsRaw = (c.observacoes && typeof c.observacoes === 'string') ? c.observacoes.trim() : '';
+    const obsVal = casoVal || obsRaw;
 
     if (fimMin < iniMin) {
       // Cruzou a meia-noite!
@@ -322,7 +324,7 @@ export function agruparParaPdf(registros = [], mes = 'JANEIRO', ano = '2026') {
         min100: item.min100,
         horas50: formatMinutes(item.min50),
         horas100: formatMinutes(item.min100),
-        observacoes: item.obs.join(' | ').slice(0, 60)
+        observacoes: item.obs.join(' / ')
       };
     });
 
@@ -330,9 +332,162 @@ export function agruparParaPdf(registros = [], mes = 'JANEIRO', ano = '2026') {
 }
 
 /**
+ * Constrói a segunda página do relatório com a cópia fiel da tabela de registros da interface
+ * (estilo XLSX da aba Incidentes: cabeçalho escuro #1F2937 e linhas alternadas #FFFFFF / #D9D9D9)
+ * e rodapé com os cards da interface (exceto Ganhos Estimados).
+ */
+function buildRecordsPage({ registros = [], mes = 'JANEIRO', ano = '2026' }) {
+  const XLSX_HEADER_BG = '#1F2937';
+  const XLSX_ROW_EVEN = '#FFFFFF';
+  const XLSX_ROW_ODD = '#D9D9D9';
+  const XLSX_BORDER = '#C0C0C0';
+  const XLSX_HEADER_BOTTOM = '#111827';
+
+  const headerRow = [
+    { text: 'DATA', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'SEMANA', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'CASO / INC', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'HOTEL', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'INÍCIO', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'TÉRMINO', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'DURAÇÃO', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'MOTIVO', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+    { text: 'OBSERVAÇÕES', alignment: 'center', bold: true, fontSize: FS_MAIN, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG }
+  ];
+
+  const recordRows = registros.length > 0
+    ? registros.map((r, idx) => {
+        const bg = idx % 2 === 0 ? XLSX_ROW_EVEN : XLSX_ROW_ODD;
+        const dataFmt = r.data ? String(r.data).slice(0, 10).split('-').reverse().join('/') : '';
+        const semana = r.diaSemana || OvertimeHolidayService.getDiaSemana(r.data) || '';
+        const isHolidayOrSun = r.isFeriadoOuDomingo ?? (semana === 'DOMINGO' || semana === 'FERIADO');
+        const isOvernight = r.isOvernight ?? OvertimeTimeUtils.isHorarioOvernight(r.inicio, r.termino);
+        const hotelDisplay = r.hotelCompleto || (r.pms && r.hotel ? `${r.pms} - ${r.hotel}` : r.hotel || r.pms || '—');
+        const duracaoMin = r.duracao_minutos ?? OvertimeTimeUtils.calcularDuracaoTotal(r.inicio, r.intervalo, r.volta, r.termino);
+        const duracaoFmt = r.duracaoFormatada || OvertimeTimeUtils.formatarMinutos(duracaoMin) || '00:00';
+        const terminoCell = r.termino && isOvernight
+          ? {
+              text: [
+                r.termino,
+                { text: '+1', sup: true, fontSize: FS_MAIN * 0.65, bold: true, color: '#0284C7' }
+              ],
+              alignment: 'center',
+              fontSize: FS_MAIN * 0.92,
+              fillColor: bg
+            }
+          : { text: r.termino || '', alignment: 'center', fontSize: FS_MAIN * 0.92, fillColor: bg };
+
+        return [
+          { text: dataFmt, alignment: 'center', bold: true, fontSize: FS_MAIN * 0.92, fillColor: bg },
+          { text: semana, alignment: 'center', bold: isHolidayOrSun, color: isHolidayOrSun ? '#B91C1C' : TEXT_MAIN, fontSize: FS_MAIN * 0.9, fillColor: bg },
+          { text: r.caso || '—', alignment: 'center', fontSize: FS_MAIN * 0.9, fillColor: bg },
+          { text: hotelDisplay, alignment: 'left', fontSize: FS_MAIN * 0.9, fillColor: bg },
+          { text: r.inicio || '', alignment: 'center', fontSize: FS_MAIN * 0.92, fillColor: bg },
+          terminoCell,
+          { text: duracaoFmt, alignment: 'center', bold: true, fontSize: FS_MAIN * 0.92, fillColor: bg },
+          { text: r.motivo || '', alignment: 'left', fontSize: FS_MAIN * 0.9, fillColor: bg },
+          { text: r.observacoes || '—', alignment: 'left', fontSize: FS_MAIN * 0.9, fillColor: bg }
+        ];
+      })
+    : [[
+        { text: 'Nenhum apontamento registrado neste período.', colSpan: 9, alignment: 'center', italics: true, color: '#4B5563', fillColor: XLSX_ROW_EVEN, margin: [0, 6, 0, 6] },
+        {}, {}, {}, {}, {}, {}, {}, {}
+      ]];
+
+  return [
+    {
+      pageBreak: 'before',
+      table: {
+        widths: ['*'],
+        body: [[
+          {
+            text: `ESPELHO DE APONTAMENTOS — ${String(mes).toUpperCase()} / ${ano} (${registros.length} ${registros.length === 1 ? 'registro' : 'registros'})`,
+            alignment: 'center',
+            bold: true,
+            fontSize: FS_TITLE,
+            color: TEXT_HEADER,
+            fillColor: XLSX_HEADER_BG,
+            margin: [4, 4, 4, 4]
+          }
+        ]]
+      },
+      layout: {
+        hLineWidth: () => 0.5,
+        vLineWidth: () => 0.5,
+        hLineColor: () => XLSX_HEADER_BOTTOM,
+        vLineColor: () => XLSX_HEADER_BOTTOM
+      }
+    },
+    { text: '', margin: [0, 4, 0, 0] },
+    {
+      table: {
+        headerRows: 1,
+        dontBreakRows: true,
+        widths: [50, 66, 62, '*', 34, 42, 42, '*', '*'],
+        body: [headerRow, ...recordRows]
+      },
+      layout: {
+        hLineWidth: (i) => (i === 1 ? 1.2 : 0.5),
+        vLineWidth: () => 0.5,
+        hLineColor: (i) => (i === 1 ? XLSX_HEADER_BOTTOM : XLSX_BORDER),
+        vLineColor: () => XLSX_BORDER,
+        paddingLeft: () => 3,
+        paddingRight: () => 3,
+        paddingTop: () => 3,
+        paddingBottom: () => 3
+      }
+    }
+  ];
+}
+
+function buildRecordsFooter({ registros = [], kpis = {}, total50Min = 0, total100Min = 0 }) {
+  const XLSX_HEADER_BG = '#1F2937';
+  const XLSX_ROW_EVEN = '#FFFFFF';
+  const XLSX_BORDER = '#C0C0C0';
+
+  const totalHoras50Str = kpis.totalHoras50 || OvertimeTimeUtils.formatarMinutos(total50Min) || '00:00';
+  const totalHoras100Str = kpis.totalHoras100 || OvertimeTimeUtils.formatarMinutos(total100Min) || '00:00';
+  const totalChamadosVal = kpis.totalChamados ?? registros.length;
+  const mediaChamadoStr = kpis.mediaChamado || (() => {
+    if (registros.length === 0) return '00:00';
+    const totalMin = registros.reduce((acc, r) => acc + (r.duracao_minutos ?? OvertimeTimeUtils.calcularDuracaoTotal(r.inicio, r.intervalo, r.volta, r.termino)), 0);
+    return OvertimeTimeUtils.formatarMinutos(Math.round(totalMin / registros.length));
+  })();
+
+  return {
+    margin: [horizontalMargin, 6, horizontalMargin, 0],
+    table: {
+      widths: ['*', '*', '*'],
+      body: [
+        [
+          { text: 'HORAS (50% / 100%)', alignment: 'center', bold: true, fontSize: FS_MAIN * 0.9, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+          { text: 'TOTAL DE CHAMADOS', alignment: 'center', bold: true, fontSize: FS_MAIN * 0.9, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG },
+          { text: 'TEMPO MÉDIO POR CHAMADO', alignment: 'center', bold: true, fontSize: FS_MAIN * 0.9, color: TEXT_HEADER, fillColor: XLSX_HEADER_BG }
+        ],
+        [
+          { text: `${totalHoras50Str} / ${totalHoras100Str}`, alignment: 'center', bold: true, fontSize: FS_TITLE, color: TEXT_MAIN, fillColor: XLSX_ROW_EVEN, margin: [0, 4, 0, 4] },
+          { text: String(totalChamadosVal), alignment: 'center', bold: true, fontSize: FS_TITLE, color: TEXT_MAIN, fillColor: XLSX_ROW_EVEN, margin: [0, 4, 0, 4] },
+          { text: mediaChamadoStr, alignment: 'center', bold: true, fontSize: FS_TITLE, color: TEXT_MAIN, fillColor: XLSX_ROW_EVEN, margin: [0, 4, 0, 4] }
+        ]
+      ]
+    },
+    layout: {
+      hLineWidth: () => 0.5,
+      vLineWidth: () => 0.5,
+      hLineColor: () => XLSX_BORDER,
+      vLineColor: () => XLSX_BORDER,
+      paddingLeft: () => 4,
+      paddingRight: () => 4,
+      paddingTop: () => 3,
+      paddingBottom: () => 3
+    }
+  };
+}
+
+/**
  * Cria a definição de documento PDFMake espelhando exatamente a folha de ponto corporativa oficial.
  */
-export function buildDocumentDefinition({ registros = [], plantonista = 'CAIQUE NOVAES', mes = 'JANEIRO', ano = '2026' }) {
+export function buildDocumentDefinition({ registros = [], plantonista = 'CAIQUE NOVAES', mes = 'JANEIRO', ano = '2026', kpis = {} }) {
   const dados = agruparParaPdf(registros, mes, ano);
 
   let totalWorkedMin = 0;
@@ -475,19 +630,23 @@ export function buildDocumentDefinition({ registros = [], plantonista = 'CAIQUE 
     }
   };
 
+  const footerContent = buildRecordsFooter({ registros, kpis, total50Min, total100Min });
+
   const docDefinition = {
     pageSize: 'A4',
     pageOrientation: 'landscape',
-    pageMargins: [horizontalMargin, 14.175, horizontalMargin, 14.175],
+    pageMargins: [horizontalMargin, 14.175, horizontalMargin, 62],
     defaultStyle: {
       font: DEFAULT_FONT,
       fontSize: FS_MAIN,
       color: TEXT_MAIN
     },
+    footer: (currentPage) => (currentPage >= 2 ? footerContent : null),
     content: [
       headerTable,
       { text: '', margin: [0, 4, 0, 0] },
-      mainTable
+      mainTable,
+      ...buildRecordsPage({ registros, mes, ano })
     ]
   };
 

@@ -193,7 +193,7 @@ const OvertimeModule = () => {
             <p className="ot-lock-desc">{authError}</p>
             <button
               type="button"
-              className="btn-wine"
+              className="btn-primary"
               style={{ width: '100%', justifyContent: 'center' }}
               onClick={checkAuthStatus}
             >

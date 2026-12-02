@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Clock, Calendar, Building2, FileText, AlertCircle, Check, Search } from 'lucide-react';
+import axios from 'axios';
+import { X, Clock, Calendar, Building2, FileText, AlertCircle, Check } from 'lucide-react';
 
 const formatTimeMask = (val) => {
   if (!val) return '';
@@ -58,6 +59,7 @@ const OvertimeRecordModal = ({ isOpen, onClose, onSave, record, hotels = [] }) =
   const [motivo, setMotivo] = useState('');
   const [observacoes, setObservacoes] = useState('');
   const [error, setError] = useState('');
+  const [casoEdited, setCasoEdited] = useState(false);
 
   const hotelWrapperRef = useRef(null);
 
@@ -88,8 +90,31 @@ const OvertimeRecordModal = ({ isOpen, onClose, onSave, record, hotels = [] }) =
       setObservacoes('');
     }
     setIsHotelOpen(false);
+    setCasoEdited(false);
     setError('');
   }, [record, isOpen]);
+
+  // Busca automática do hotel na tabela de incidentes ao digitar o número do chamado
+  useEffect(() => {
+    if (!isOpen || !casoEdited) return;
+    const numero = caso.trim();
+    if (numero.length < 4) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await axios.get(`/api/overtime/lookup-incident?numero=${encodeURIComponent(numero)}`);
+        if (res.data?.found && res.data?.hotelDisplay) {
+          setSelectedHotel(res.data.hotelDisplay);
+          setHotelQuery(res.data.hotelDisplay);
+          setIsHotelOpen(false);
+        }
+      } catch (err) {
+        console.warn('Falha ao buscar incidente para autocompletar hotel:', err.message);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [caso, casoEdited, isOpen]);
 
   // Fecha o dropdown de hotel ao clicar fora
   useEffect(() => {
@@ -230,7 +255,10 @@ const OvertimeRecordModal = ({ isOpen, onClose, onSave, record, hotels = [] }) =
                   className="form-input"
                   placeholder="Ex: INC0123456"
                   value={caso}
-                  onChange={(e) => setCaso(e.target.value)}
+                  onChange={(e) => {
+                    setCaso(e.target.value);
+                    setCasoEdited(true);
+                  }}
                 />
               </div>
             </div>
@@ -291,7 +319,7 @@ const OvertimeRecordModal = ({ isOpen, onClose, onSave, record, hotels = [] }) =
                         >
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', width: '100%', overflow: 'hidden' }}>
                             {h.rid ? (
-                              <span className="ot-combobox-rid">{h.rid}</span>
+                              <span className="badge-rid">{h.rid}</span>
                             ) : (
                               <>
                                 {h.rede === 'Intercity' && (

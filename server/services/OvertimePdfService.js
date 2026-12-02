@@ -10,11 +10,12 @@ export async function generateOvertimePdf({
   plantonista = 'CAIQUE NOVAES',
   mes = 'JANEIRO',
   ano = '2026',
+  kpis = {},
   outputPath = null
 }) {
   if (outputPath) {
     await OvertimePdfGenerator.generatePdfFile(
-      { registros, plantonista, mes, ano },
+      { registros, plantonista, mes, ano, kpis },
       outputPath
     );
     return {
@@ -27,7 +28,8 @@ export async function generateOvertimePdf({
     registros,
     plantonista,
     mes,
-    ano
+    ano,
+    kpis
   });
 
   const pdfBuffer = await doc.getBuffer();

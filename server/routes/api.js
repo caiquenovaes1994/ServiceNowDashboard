@@ -42,6 +42,7 @@ router.post('/overtime/auth/setup', OvertimeAuthController.setup);
 router.post('/overtime/auth/verify', OvertimeAuthController.verify);
 router.put('/overtime/auth/config', OvertimeAuthController.updateConfig);
 
+router.get('/overtime/lookup-incident', OvertimeController.lookupIncident);
 router.get('/overtime/chamados', OvertimeController.getChamados);
 router.post('/overtime/chamados', OvertimeController.createChamado);
 router.put('/overtime/chamados/:id', OvertimeController.updateChamado);

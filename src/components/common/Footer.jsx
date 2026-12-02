@@ -2,7 +2,7 @@ import React from 'react';
 import packageJson from '../../../package.json';
 
 const Footer = () => {
-  const version = packageJson?.version || '1.3.1';
+  const version = packageJson?.version || '1.4.0';
 
   return (
     <footer className="app-footer-fixed">
